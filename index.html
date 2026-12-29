@@ -23,7 +23,7 @@ progress{width:100%;accent-color:var(--blue)}#msg{position:fixed;bottom:12px;lef
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script>
 // Paste your two values from Supabase > Project Settings > API
-const URL_='https://drqljpehvxptmxdaxgqt.supabase.co', KEY='';sb_publishable_uv7sjWCuydTFeFk6J2vadg_rWfQVF9a
+const URL_='https://drqljpehvxptmxdaxgqt.supabase.co', KEY='sb_publishable_uv7sjWCuydTFeFk6J2vadg_rWfQVF9a';
 const db=URL_&&KEY?supabase.createClient(URL_,KEY):null;
 let user=null,view='shop',items=[],compare=[],q='',cat='';
 const $=id=>document.getElementById(id);
