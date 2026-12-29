@@ -1,0 +1,110 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>MarketLink Africa</title>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#fff;--ink:#101820;--blue:#75aadb;--soft:#eaf3fb;color-scheme:light dark}
+@media(prefers-color-scheme:dark){:root{--bg:#101820;--ink:#f4f8fb;--soft:#1b2a37}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 'Bricolage Grotesque',system-ui,sans-serif}
+header{background:var(--blue);color:#101820;padding:18px 16px;border-bottom:14px solid #000;box-shadow:0 4px #fff}
+h1{margin:0;font-size:2rem;font-weight:800;line-height:1}
+nav{display:flex;gap:6px;overflow:auto;padding:14px 16px 0}
+main{max-width:900px;margin:auto;padding:16px}
+button,input,select{font:inherit;color:inherit;background:var(--bg);border:2px solid var(--ink);border-radius:8px;padding:9px 12px;max-width:100%}
+button{cursor:pointer;font-weight:800;white-space:nowrap}button.go{background:var(--ink);color:var(--bg)}
+input,select{width:100%;margin:4px 0}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px}
+.card{background:var(--soft);border-radius:14px;padding:12px}
+.card img{width:100%;height:160px;object-fit:cover;border-radius:8px}
+.row{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+progress{width:100%;accent-color:var(--blue)}#msg{position:fixed;bottom:12px;left:12px;right:12px;background:#000;color:#fff;padding:12px;border-radius:8px}#msg:empty{display:none}
+</style></head><body>
+<header><h1>MarketLink Africa</h1>Discover. Connect. Trade.</header>
+<nav id="nav"></nav><main id="app"></main><div id="msg" role="status"></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+// Paste your two values from Supabase > Project Settings > API
+const URL_='https://drqljpehvxptmxdaxgqt.supabase.co', KEY='';
+const db=URL_&&KEY?supabase.createClient(URL_,KEY):null;
+let user=null,view='shop',items=[],compare=[],q='',cat='';
+const $=id=>document.getElementById(id);
+const e=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const P=n=>'P'+Number(n).toFixed(2);
+const say=t=>{$('msg').textContent=t;setTimeout(()=>$('msg').textContent='',4000)};
+const need=()=>{if(!db){say('Demo mode: connect Supabase first');return false}if(!user){go('account');say('Sign in first');return false}return true};
+const run=async r=>{const{data,error}=await r;if(error){say(error.message);throw error}return data};
+const demo=[{id:1,name:'Sorghum meal 10kg',category:'Food',origin:'Local',price:95,bulk_price:82,bulk_min:20,pooled:13,stock:80},
+{id:2,name:'School uniform shirt',category:'Clothing',origin:'Imported',price:70,bulk_price:55,bulk_min:30,pooled:9,stock:120}];
+
+function go(v){view=v;draw()}
+async function draw(){
+ $('nav').innerHTML=['shop','orders','sell','admin','account'].map(v=>`<button class="${v==view?'go':''}" onclick="go('${v}')">${v[0].toUpperCase()+v.slice(1)}</button>`).join('');
+ await pages[view]();
+}
+function card(p){return `<div class="card">${p.image_url?`<img src="${e(p.image_url)}" alt="${e(p.name)}">`:''}
+<h3>${e(p.name)}</h3><div>${e(p.origin)} ${e(p.category.toLowerCase())}. ${p.stock} in stock</div><h2>${P(p.price)}</h2>
+${p.bulk_min?`<div>${P(p.bulk_price??p.price)} each when ${p.bulk_min} are ordered</div><progress max="${p.bulk_min}" value="${p.pooled}"></progress><div>${p.pooled} of ${p.bulk_min} pooled</div>`:''}
+<div class="row"><button class="go" onclick="buy(${p.id},false)">Order</button>${p.bulk_min?`<button onclick="buy(${p.id},true)">Join group buy</button>`:''}
+<button onclick="quote(${p.id})">Ask for quote</button><button onclick="cmp(${p.id})">${compare.includes(p.id)?'Remove':'Compare'}</button></div></div>`}
+function list(){
+ const c=items.filter(p=>compare.includes(p.id));
+ $('list').innerHTML=(c.length>1?`<div class="card">${c.map(p=>`<div><b>${e(p.name)}</b>: ${P(p.price)}, group ${p.bulk_price?P(p.bulk_price):'none'}, ${e(p.origin)}</div>`).join('')}</div><br>`:'')+
+ `<div class="grid">${items.filter(p=>p.name.toLowerCase().includes(q.toLowerCase())&&(!cat||p.category==cat||p.origin==cat)).map(card).join('')||'No products match. Try another search.'}</div>`;
+}
+function cmp(id){compare=compare.includes(id)?compare.filter(x=>x!=id):[...compare,id].slice(-3);list()}
+async function buy(id,pool){
+ if(!need())return;const n=+prompt('How many?','1'),tel=n&&prompt('Your phone number');if(!tel)return;
+ await run(db.rpc('place_order',{pid:id,n,tel,join_pool:pool}));say(pool?'You joined the group buy':'Order placed. Pay the seller on delivery or pickup');draw();
+}
+async function quote(id){
+ if(!need())return;const p=items.find(x=>x.id==id),qty=+prompt('Quantity needed?'),phone=qty&&prompt('Your phone number');if(!phone)return;
+ await run(db.from('quotes').insert({product_id:id,seller_id:p.seller_id,qty,phone}));say('Quote requested');
+}
+async function status(id,s){await run(db.rpc('set_status',{oid:id,s}));draw()}
+async function reply(id){const t=prompt('Your quote');if(t){await run(db.from('quotes').update({reply:t}).eq('id',id));draw()}}
+async function approve(id){await run(db.from('sellers').update({approved:true}).eq('id',id));draw()}
+async function edit(id){const stock=prompt('New stock level');if(stock){await run(db.from('products').update({stock:+stock}).eq('id',id));draw()}}
+async function login(isNew){
+ if(!db)return need();const c={email:$('em').value,password:$('pw').value};
+ await run(isNew?db.auth.signUp(c):db.auth.signInWithPassword(c));say(isNew?'Check your email to confirm':'Signed in');if(!isNew)go('shop');
+}
+async function register(){await run(db.from('sellers').insert({id:user.id,name:$('sn').value,phone:$('sp').value}));say('Sent for approval');draw()}
+async function publish(){
+ let image_url=null;const f=$('pi').files[0];
+ if(f){const path=user.id+'/'+Date.now();await run(db.storage.from('products').upload(path,f));image_url=db.storage.from('products').getPublicUrl(path).data.publicUrl}
+ await run(db.from('products').insert({seller_id:user.id,name:$('pn').value,category:$('pc').value,origin:$('po').value,price:+$('pp').value,bulk_price:+$('pb').value||null,bulk_min:+$('pm').value||null,stock:+$('ps').value,image_url}));
+ say('Published');draw();
+}
+const orderCard=o=>{const mine=o.seller_id==user.id,b=(s,t)=>`<button onclick="status(${o.id},'${s}')">${t}</button>`;
+ return `<div class="card"><b>${o.qty} × ${e(o.item)}</b><div>${P(o.total)}, ${e(o.status)}, buyer ${e(o.phone)}</div><div class="row">${
+ mine&&o.status=='new'?b('accepted','Accept')+b('cancelled','Decline'):''}${mine&&o.status=='accepted'?b('delivered','Mark delivered'):''}${
+ !mine&&o.status=='pooled'?b('cancelled','Leave group'):''}${!mine&&['accepted','delivered'].includes(o.status)?b('disputed','Report problem'):''}</div></div>`};
+const pages={
+ async shop(){
+  items=db?await run(db.from('products').select('*').order('id',{ascending:false})):demo;
+  $('app').innerHTML=`<input placeholder="Search food and clothing" value="${e(q)}" oninput="q=this.value;list()">
+  <select onchange="cat=this.value;list()">${['','Food','Clothing','Local','Imported'].map(v=>`<option value="${v}" ${v==cat?'selected':''}>${v||'Everything'}</option>`).join('')}</select><div id="list"></div>`;list();
+ },
+ async orders(){
+  if(!need())return;const o=await run(db.from('orders').select('*').order('id',{ascending:false})),qs=await run(db.from('quotes').select('*,products(name)'));
+  $('app').innerHTML=`<h2>Orders</h2><div class="grid">${o.map(orderCard).join('')||'No orders yet.'}</div><h2>Quotes</h2><div class="grid">${qs.map(x=>`<div class="card">${x.qty} × ${e(x.products?.name)}, ${e(x.phone)}<div>${e(x.reply||'Waiting for seller')}</div>${x.seller_id==user.id?`<button onclick="reply(${x.id})">Reply</button>`:''}</div>`).join('')||'No quote requests.'}</div>`;
+ },
+ async sell(){
+  if(!need())return;const s=await run(db.from('sellers').select('*').eq('id',user.id).maybeSingle());
+  if(!s){$('app').innerHTML=`<h2>Become a seller</h2><input id="sn" placeholder="Business name"><input id="sp" placeholder="Phone"><button class="go" onclick="register()">Apply</button>`;return}
+  if(!s.approved){$('app').textContent='Your application is waiting for approval.';return}
+  const mine=await run(db.from('products').select('*').eq('seller_id',user.id));
+  $('app').innerHTML=`<h2>Add product</h2><input id="pn" placeholder="Product name"><select id="pc"><option>Food</option><option>Clothing</option></select><select id="po"><option>Local</option><option>Imported</option></select>
+  <input id="pp" type="number" placeholder="Price (P)"><input id="pb" type="number" placeholder="Group price (optional)"><input id="pm" type="number" placeholder="Group minimum (optional)"><input id="ps" type="number" placeholder="Stock"><input id="pi" type="file" accept="image/*"><button class="go" onclick="publish()">Publish</button>
+  <h2>Stock</h2>${mine.map(p=>`<div class="row">${e(p.name)}: ${p.stock}<button onclick="edit(${p.id})">Change</button></div>`).join('')}`;
+ },
+ async admin(){
+  if(!need())return;if(!await run(db.rpc('is_admin'))){$('app').textContent='Administrators only.';return}
+  const s=await run(db.from('sellers').select('*').eq('approved',false)),o=await run(db.from('orders').select('*').eq('status','disputed'));
+  $('app').innerHTML=`<h2>Sellers waiting</h2>${s.map(x=>`<div class="row">${e(x.name)}, ${e(x.phone)}<button onclick="approve('${e(x.id)}')">Approve</button></div>`).join('')||'None.'}
+  <h2>Disputes</h2>${o.map(x=>`<div class="card">${e(x.item)}, ${e(x.phone)}<div class="row"><button onclick="status(${x.id},'delivered')">Close as delivered</button><button onclick="status(${x.id},'cancelled')">Cancel order</button></div></div>`).join('')||'None.'}`;
+ },
+ account(){$('app').innerHTML=user?`<p>Signed in as ${e(user.email)}</p><button onclick="db.auth.signOut()">Sign out</button>`:`<input id="em" type="email" placeholder="Email"><input id="pw" type="password" placeholder="Password"><div class="row"><button class="go" onclick="login(false)">Sign in</button><button onclick="login(true)">Create account</button></div>`}
+};
+if(db)db.auth.onAuthStateChange((_,s)=>{user=s?.user||null;setTimeout(draw)});
+draw();
+</script></body></html>
